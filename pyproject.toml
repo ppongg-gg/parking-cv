@@ -1,0 +1,10 @@
+[project]
+name = "parking-cv"
+version = "0.1.0"
+description = "Parking lot occupancy detection using Computer Vision"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26.0",
+    "opencv-contrib-python>=4.9.0",
+    "rich>=13.0.0",
+]

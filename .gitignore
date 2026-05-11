@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Generated outputs
+*_result.jpg
+svm_model.xml
+spots.json
+
+# IDE
+.vscode/
+.idea/
