@@ -35,7 +35,9 @@ def cmd_image(args):
     for i, (x, y, w, h) in enumerate(boxes, 1):
         console.print(f"  Car {i:>2}: x={x:4}, y={y:4}, w={w:4}, h={h:4}")
 
-    out_path = os.path.splitext(args.path)[0] + "_result.jpg"
+    out_dir = os.path.join(os.path.dirname(args.path), "result")
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, os.path.splitext(os.path.basename(args.path))[0] + "_result.jpg")
     cv2.imwrite(out_path, annotated)
     console.print(f"\nResult saved to: [cyan]{out_path}[/cyan]")
 
