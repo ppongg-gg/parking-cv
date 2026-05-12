@@ -4,6 +4,8 @@ Computer Vision course project — counts the number of cars in a parking lot im
 
 ## How it works
 
+The detector finds cars by locating their **rooftops as enclosed dark regions** inside the edge ring that surrounds each car:
+
 ```
 Input image
     │
@@ -14,13 +16,13 @@ Bilateral filter        ← edge-preserving denoise
 Canny edge detection    ← extract object boundaries
     │
     ▼
-Dilate + Morph Close    ← merge nearby edges into solid blobs
+Dilate (3×3, 1 pass)   ← thicken edges to close small gaps
     │
     ▼
-findContours            ← extract candidate regions
-    │
+findContours RETR_CCOMP ← find dark holes enclosed inside white edge rings
+    │                      (level-1 contours = car rooftops)
     ▼
-Filter contours         ← relative area, aspect ratio, solidity
+Filter holes            ← relative area, aspect ratio, solidity
     │
     ▼
 IoU-based NMS           ← remove duplicate detections
@@ -29,11 +31,14 @@ IoU-based NMS           ← remove duplicate detections
 Count + annotate
 ```
 
+> **Why holes instead of blobs?**
+> Parking lot lane lines run continuously across the image and connect to car edges. Morphological closing merges everything into one giant blob. Using `RETR_CCOMP` instead extracts the dark car-body interiors that are already enclosed inside each car's own edge ring — no closing needed.
+
 **CV techniques used:**
 - Bilateral filtering (edge-preserving noise reduction)
 - Canny edge detection
-- Morphological operations (dilation, closing)
-- Contour detection (`findContours`)
+- Morphological dilation
+- Contour detection with two-level hierarchy (`RETR_CCOMP`)
 - Non-maximum suppression (IoU-based)
 
 ## Setup
@@ -48,41 +53,89 @@ uv sync
 
 ## Usage
 
+### Detect cars in an image
+
 ```bash
 uv run python main.py image <path-to-image>
 ```
 
-The annotated result is saved as `<original-name>_result.jpg` alongside the input.
+The annotated result is saved to `<image-dir>/result/<name>_result.jpg`.
 
 **Example:**
 ```bash
-uv run python main.py image parking_test.jpg
-# → Cars detected: 8
-# → Result saved to: parking_test_result.jpg
+uv run python main.py image image/6.jpg
+# → Result saved to: image/result/6_result.jpg
+
+uv run python main.py image image/16.jpg
 ```
 
-## Tuning
+### Tune detection thresholds
 
-All filter thresholds live in `parking_cv/detector.py`:
+```bash
+uv run python tune.py image/6.jpg
+```
 
-| Constant | Default | Description |
+Opens a colour-coded window showing every contour candidate:
+- **Green** — detected as car
+- **Orange** — rejected by aspect ratio
+- **Red** — rejected by solidity
+- **Grey** — rejected by area
+
+Add `--stages` to step through each pipeline stage — useful when nothing is detected:
+
+```bash
+uv run python tune.py image/6.jpg --stages
+```
+
+### Label training patches (for HOG+SVM)
+
+```bash
+uv run python label.py image/6.jpg image/16.jpg
+```
+
+Opens each image; drag boxes around cars with the mouse.
+
+| Key | Action |
+|---|---|
+| Click + drag | Draw a box around a car |
+| Space / Enter | Confirm box, start next |
+| Esc | Done with this image |
+
+Crops are saved to `data/positive/`.
+
+## Thresholds
+
+All filter constants are in `parking_cv/detector.py`:
+
+| Constant | Value | Description |
 |---|---|---|
-| `MIN_CAR_AREA_RATIO` | `0.0003` | Min blob area as fraction of image (filters noise) |
-| `MAX_CAR_AREA_RATIO` | `0.08` | Max blob area as fraction of image (filters large structures) |
-| `MIN_ASPECT` | `0.3` | Min width/height ratio |
-| `MAX_ASPECT` | `4.5` | Max width/height ratio |
-| `MIN_SOLIDITY` | `0.35` | Min contour area / bounding-rect area |
+| `MIN_CAR_AREA_RATIO` | `0.006` | Min hole area as fraction of image pixels |
+| `MAX_CAR_AREA_RATIO` | `0.025` | Max hole area (rejects merged multi-car blobs) |
+| `MIN_ASPECT` | `0.3` | Min width/height ratio of the hole bounding rect |
+| `MAX_ASPECT` | `2.5` | Max width/height ratio |
+| `MIN_SOLIDITY` | `0.4` | Min contour area / bounding-rect area |
+| NMS `overlap_thresh` | `0.4` | IoU threshold for duplicate suppression |
 
-Area thresholds scale automatically with image resolution — a ratio of `0.0003` means a blob must cover at least 0.03% of the image pixels to be counted as a car.
+Area ratios scale automatically with image resolution. For a 2000×1332 image, `MIN_CAR_AREA_RATIO = 0.006` corresponds to a minimum hole area of ~16,000 px².
+
+Use `tune.py` to find the right values for a new image rather than guessing.
 
 ## Project structure
 
 ```
 parking-cv/
-├── main.py                  # CLI entry point
+├── main.py              # CLI entry point
+├── tune.py              # pipeline diagnostic / threshold tuner
+├── label.py             # interactive positive patch labeler
+├── image/
+│   ├── 6.jpg            # sample parking lot image
+│   ├── 16.jpg           # sample parking lot image
+│   └── result/          # annotated outputs saved here
 └── parking_cv/
-    ├── detector.py          # car detection pipeline
-    └── utils.py             # drawing utilities
+    ├── detector.py      # classical CV detection pipeline
+    ├── hog_detector.py  # HOG+SVM sliding-window inference
+    ├── trainer.py       # HOG+SVM training (bootstrap + hard-negative mining)
+    └── utils.py         # drawing utilities (bounding boxes, count HUD)
 ```
 
 ## Dependencies
