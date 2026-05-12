@@ -2,11 +2,11 @@
 import cv2
 import numpy as np
 
-MIN_CAR_AREA_RATIO = 0.0003  # fraction of image area — ignore small noise/markings
-MAX_CAR_AREA_RATIO = 0.08    # fraction of image area — ignore huge blobs (buildings, whole lanes)
-MIN_ASPECT = 0.3              # w/h lower bound — exclude very tall/narrow shapes
-MAX_ASPECT = 4.5              # w/h upper bound — exclude very wide/flat shapes
-MIN_SOLIDITY = 0.35           # contour_area / bounding_rect_area
+MIN_CAR_AREA_RATIO = 0.006   # car interior (hole) is smaller than the full bounding box
+MAX_CAR_AREA_RATIO = 0.025   # upper bound for a single car interior
+MIN_ASPECT = 0.3             # w/h — widened; tune with tune.py once holes are visible
+MAX_ASPECT = 2.5
+MIN_SOLIDITY = 0.4           # contour_area / bounding_rect_area
 
 
 def detect_cars(frame_bgr):
@@ -33,14 +33,24 @@ def detect_cars(frame_bgr):
 
     edges = cv2.Canny(smooth, 30, 90)
 
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
-    dilated = cv2.dilate(edges, kernel, iterations=2)
-    closed = cv2.morphologyEx(dilated, cv2.MORPH_CLOSE, kernel, iterations=3)
+    # Dilate only — do NOT close. Closing bridges car edges to parking lines,
+    # collapsing everything into one giant blob. Instead we find the dark car
+    # interiors that are already enclosed inside the white edge rings.
+    kernel  = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    dilated = cv2.dilate(edges, kernel, iterations=1)
 
-    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # RETR_CCOMP: level-0 = outer white blobs, level-1 = dark holes inside them.
+    # Car rooftops are level-1 holes enclosed by their own edge ring.
+    contours, hierarchy = cv2.findContours(dilated, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
 
     boxes = []
-    for c in contours:
+    if hierarchy is None:
+        return boxes
+    hierarchy = hierarchy[0]
+
+    for i, c in enumerate(contours):
+        if hierarchy[i][3] < 0:      # skip outer contours — only keep holes
+            continue
         area = cv2.contourArea(c)
         if not (min_area <= area <= max_area):
             continue

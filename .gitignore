@@ -17,3 +17,5 @@ spots.json
 # IDE
 .vscode/
 .idea/
+
+.DS_Store
