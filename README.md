@@ -87,22 +87,6 @@ Add `--stages` to step through each pipeline stage — useful when nothing is de
 uv run python tune.py image/6.jpg --stages
 ```
 
-### Label training patches (for HOG+SVM)
-
-```bash
-uv run python label.py image/6.jpg image/16.jpg
-```
-
-Opens each image; drag boxes around cars with the mouse.
-
-| Key | Action |
-|---|---|
-| Click + drag | Draw a box around a car |
-| Space / Enter | Confirm box, start next |
-| Esc | Done with this image |
-
-Crops are saved to `data/positive/`.
-
 ## Thresholds
 
 All filter constants are in `parking_cv/detector.py`:
@@ -126,15 +110,12 @@ Use `tune.py` to find the right values for a new image rather than guessing.
 parking-cv/
 ├── main.py              # CLI entry point
 ├── tune.py              # pipeline diagnostic / threshold tuner
-├── label.py             # interactive positive patch labeler
 ├── image/
 │   ├── 6.jpg            # sample parking lot image
 │   ├── 16.jpg           # sample parking lot image
 │   └── result/          # annotated outputs saved here
 └── parking_cv/
     ├── detector.py      # classical CV detection pipeline
-    ├── hog_detector.py  # HOG+SVM sliding-window inference
-    ├── trainer.py       # HOG+SVM training (bootstrap + hard-negative mining)
     └── utils.py         # drawing utilities (bounding boxes, count HUD)
 ```
 
